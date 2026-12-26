@@ -1,0 +1,108 @@
+--- a/doom-mod/src/main/java/com/gustavo/doom/DoomFx.java
++++ b/doom-mod/src/main/java/com/gustavo/doom/DoomFx.java
+@@ -72,12 +72,26 @@
+         level.playSound(null, point.x, point.y, point.z,
+                 SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS,
+                 (float) (0.35 * power), 0.5f);
++        // Two staggered shock rings give impacts more depth without
++        // changing damage or hit detection. The second ring is higher
++        // and slower, so the effect reads as a layered 3D pulse.
+         Wave wave = new Wave();
+         wave.level = level;
+         wave.center = point;
+         wave.style = style;
+         wave.radius = 2.5 * power;
++        wave.delay = 0;
++        wave.yOffset = 0.22;
+         waves.add(wave);
++
++        Wave upperWave = new Wave();
++        upperWave.level = level;
++        upperWave.center = point;
++        upperWave.style = style;
++        upperWave.radius = 1.75 * power;
++        upperWave.delay = 2;
++        upperWave.yOffset = 0.95;
++        waves.add(upperWave);
+     }
+ 
+     public static void gather(ServerLevel level, Vec3 point, Style style, double radius) {
+@@ -106,6 +120,23 @@
+                                 center.add(Math.cos(a) * r, 0.15, Math.sin(a) * r));
+                     }
+                 }
++                // Three rising arcane helixes orbit the sigil. They make
++                // the Doom effect feel volumetric instead of flat on the floor.
++                for (int arm = 0; arm < 3; arm++) {
++                    double phase = spin + arm * (Math.PI * 2.0 / 3.0);
++                    for (int step = 0; step < 7; step++) {
++                        double y = 0.35 + step * 0.52;
++                        double angle = phase + step * 0.48;
++                        double orbit = radius * 0.20 + step * 0.035;
++                        Vec3 p = center.add(Math.cos(angle) * orbit, y,
++                                Math.sin(angle) * orbit);
++                        dot(level, Style.DOOM.dust, p);
++                        if (step % 2 == 0) {
++                            dot(level, ParticleTypes.SOUL_FIRE_FLAME, p);
++                        }
++                    }
++                }
++
+                 for (int i = 0; i < 6; i++) {
+                     double a = spin + Math.PI * i / 3.0;
+                     double b = a + 2.0943951023931953;
+@@ -131,16 +162,17 @@
+         anims.removeIf(r -> r.anim.frame(r.age++));
+         waves.removeIf(w -> {
+             ++w.age;
+-            double t = w.age / 7.0;
++            if (w.age <= w.delay) return false;
++            double t = (w.age - w.delay) / (double) WAVE_TICKS;
+             double r = w.radius * (1.0 - (1.0 - t) * (1.0 - t));
+             int points = Math.min(56, (int) (r * 7.0) + 8);
+             for (int i = 0; i < points; i++) {
+                 double a = Math.PI * 2 * i / points;
+                 w.level.sendParticles(w.style.dust,
+-                        w.center.x + Math.cos(a) * r, w.center.y + 0.25,
++                        w.center.x + Math.cos(a) * r, w.center.y + w.yOffset,
+                         w.center.z + Math.sin(a) * r, 1, 0.0, 0.0, 0.0, 0.0);
+             }
+-            return w.age >= 7;
++            return w.age >= w.delay + WAVE_TICKS;
+         });
+     }
+ 
+@@ -167,6 +199,8 @@
+         Vec3 center;
+         Style style;
+         double radius;
++        double yOffset;
++        int delay;
+         int age;
+     }
+ 
+--- a/doom-mod/src/main/java/com/gustavo/doom/StarkAbilities.java
++++ b/doom-mod/src/main/java/com/gustavo/doom/StarkAbilities.java
+@@ -328,6 +328,22 @@
+                         .subtract(up.scale(Math.sin(a) * halo));
+                 level.sendParticles(REPULSOR, h2.x, h2.y, h2.z,
+                         1, 0, 0, 0, 0.0);
++
++                // A second perpendicular pair creates a four-strand
++                // repulsor helix around the white-hot central beam.
++                double crossAngle = a + Math.PI * 0.5;
++                Vec3 h3 = p.add(side.scale(Math.cos(crossAngle) * halo))
++                        .add(up.scale(Math.sin(crossAngle) * halo));
++                Vec3 h4 = p.subtract(side.scale(Math.cos(crossAngle) * halo))
++                        .subtract(up.scale(Math.sin(crossAngle) * halo));
++                level.sendParticles(REPULSOR, h3.x, h3.y, h3.z,
++                        1, 0, 0, 0, 0.0);
++                level.sendParticles(REPULSOR, h4.x, h4.y, h4.z,
++                        1, 0, 0, 0, 0.0);
++                if (i % 4 == 0) {
++                    level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
++                            p.x, p.y, p.z, 1, 0.015, 0.015, 0.015, 0.0);
++                }
+             }
+         }
+     }
