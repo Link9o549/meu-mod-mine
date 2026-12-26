@@ -6,6 +6,7 @@ on:
     paths:
       - 'doom-mod-codigo-fonte-v2.7.1.zip'
       - '.github/workflows/build.yml'
+      - 'hybrid-visual-upgrade.patch'
 
 jobs:
   build:
@@ -30,6 +31,9 @@ jobs:
           mkdir -p source
           unzip -q doom-mod-codigo-fonte-v2.7.1.zip -d source
           test -f source/doom-mod/build.gradle
+
+      - name: Apply Hybrid visual upgrades
+        run: patch --forward -p1 -d source < hybrid-visual-upgrade.patch
 
       - name: Build mod
         working-directory: source/doom-mod
